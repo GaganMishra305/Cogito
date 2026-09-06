@@ -1,5 +1,6 @@
 package com.cogito.app.api.gemini
 
+import com.cogito.app.api.ApiKeyManager
 import com.cogito.app.api.ApiKeyProvider
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -60,6 +61,7 @@ class GeminiClient(
         maxRetries: Int = 2
     ): GeminiResult<List<Pair<String, String>>> {
         var currentAttempt = 0
+        var currentModel = model
         var lastErrorMessage = "Unknown error"
 
         while (currentAttempt <= maxRetries) {
@@ -74,7 +76,7 @@ class GeminiClient(
                     )
                 )
 
-                val response = apiService.generateContent(model, apiKey, request)
+                val response = apiService.generateContent(currentModel, apiKey, request)
 
                 if (response.isSuccessful) {
                     val body = response.body()
@@ -94,6 +96,14 @@ class GeminiClient(
                     val code = response.code()
                     val errorBody = response.errorBody()?.string() ?: ""
                     lastErrorMessage = "API error ($code): $errorBody"
+
+                    // If 503 (model overloaded), auto-fallback to gemini-3.6-flash if using another model
+                    if (code == 503 && currentModel != ApiKeyManager.DEFAULT_MODEL) {
+                        currentModel = ApiKeyManager.DEFAULT_MODEL
+                        currentAttempt++
+                        delay(1000)
+                        continue
+                    }
 
                     if (code == 429) {
                         currentAttempt++

@@ -11,7 +11,7 @@ class GeminiClientTest {
         override fun getApiKey(): String = "test-api-key"
         override fun setApiKey(key: String) {}
         override fun hasApiKey(): Boolean = true
-        override fun getSelectedModel(): String = "gemini-2.5-flash"
+        override fun getSelectedModel(): String = "gemini-3.6-flash"
         override fun setSelectedModel(model: String) {}
     }
 

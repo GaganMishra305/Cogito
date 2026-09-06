@@ -40,7 +40,12 @@ open class ApiKeyManager(context: Context) : ApiKeyProvider {
     }
 
     override fun getSelectedModel(): String {
-        return prefs.getString(KEY_GEMINI_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+        val saved = prefs.getString(KEY_GEMINI_MODEL, null)
+        // If older default was stored or not set, default to gemini-3.6-flash
+        if (saved.isNullOrEmpty() || saved.contains("2.5") || saved.contains("1.5")) {
+            return DEFAULT_MODEL
+        }
+        return saved
     }
 
     override fun setSelectedModel(model: String) {
@@ -50,11 +55,12 @@ open class ApiKeyManager(context: Context) : ApiKeyProvider {
     companion object {
         private const val KEY_GEMINI_API_KEY = "custom_gemini_api_key"
         private const val KEY_GEMINI_MODEL = "selected_gemini_model"
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.6-flash"
         val AVAILABLE_MODELS = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-1.5-flash"
+            "gemini-3.6-flash",
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-3.1-flash-lite"
         )
     }
 }

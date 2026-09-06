@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +28,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterHdr
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Topic
 import androidx.compose.material.icons.filled.UploadFile
@@ -46,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -80,7 +84,7 @@ fun GenerateDeckScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("New Deck", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("New Mountain Climb", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -128,8 +132,8 @@ fun GenerateDeckScreen(
                     0 -> ModeABookSearchTab(
                         state = state,
                         onQueryChange = viewModel::updateSearchQuery,
-                        onSearch = viewModel::searchBooks,
-                        onBookSelect = viewModel::selectBook,
+                        onSearch = { viewModel.searchBooks() },
+                        onQuickSearch = { query -> viewModel.searchBooks(query) },
                         onStartGeneration = { book -> viewModel.startBookGeneration(book) }
                     )
                     1 -> ModeBTopicTab(
@@ -146,7 +150,7 @@ fun GenerateDeckScreen(
                     )
                 }
 
-                // Modal Overlay for Active Generation
+                // Modal Overlay for Active Generation with Granular Steps
                 if (state.step !is GenerationStep.Idle) {
                     GenerationProgressOverlay(
                         step = state.step,
@@ -171,7 +175,7 @@ private fun ModeABookSearchTab(
     state: GenerateDeckUiState,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
-    onBookSelect: (GutenbergBookItem) -> Unit,
+    onQuickSearch: (String) -> Unit,
     onStartGeneration: (GutenbergBookItem) -> Unit
 ) {
     Column(
@@ -210,61 +214,135 @@ private fun ModeABookSearchTab(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (state.isSearching) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Searching Project Gutenberg classics...", style = MaterialTheme.typography.bodyMedium)
+                }
             }
         } else if (state.searchResults.isEmpty() && state.searchQuery.isBlank()) {
-            // Quick suggestions
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "POPULAR CLASSIC MOUNTAINS",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+            // Curated Search Recommendations
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.FilterHdr,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "RECOMMENDED CLASSIC PEAKS",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Curated foundational books proven to rewire your attention away from social feeds into enduring wisdom.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
-                val suggestions = listOf(
-                    "Meditations by Marcus Aurelius",
-                    "Pride and Prejudice",
-                    "The Republic by Plato",
-                    "Frankenstein",
-                    "The Art of War"
-                )
-
-                suggestions.forEach { suggestion ->
-                    Surface(
+                // Search recommendation cards
+                items(state.recommendations) { rec ->
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable {
-                                onQueryChange(suggestion)
-                                onSearch()
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            .clickable { onQuickSearch(rec.searchKeyword) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.FilterHdr,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = suggestion,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = rec.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = rec.category.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "by ${rec.author}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Spacer(modifier = Modifier.height(2.dp))
+
+                                Text(
+                                    text = rec.description,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Button(
+                                onClick = { onQuickSearch(rec.searchKeyword) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            ) {
+                                Text("Find", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
@@ -408,7 +486,7 @@ private fun ModeBTopicTab(
 
         // Quick topic suggestions
         Text(
-            text = "SUGGESTIONS",
+            text = "TOPIC SUGGESTIONS",
             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -545,13 +623,13 @@ private fun GenerationProgressOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
             .clickable(enabled = false) {},
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .fillMaxWidth(0.92f)
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -567,20 +645,60 @@ private fun GenerationProgressOverlay(
                     is GenerationStep.SearchingBooks -> {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Searching Gutenberg Library...", style = MaterialTheme.typography.titleMedium)
+                        Text("Searching Gutenberg Classics...", style = MaterialTheme.typography.titleMedium)
                     }
-                    is GenerationStep.DownloadingBook -> {
+
+                    is GenerationStep.FetchingBook -> {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Downloading Book Text...", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(step.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "Fetching Book from Gutenberg...",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = step.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Progress Step Checklist
+                        ProgressStepRow(title = "1. Downloading raw text", status = StepStatus.IN_PROGRESS)
+                        ProgressStepRow(title = "2. Structuring mountain chapters", status = StepStatus.PENDING)
+                        ProgressStepRow(title = "3. Generating flashcards with Gemini", status = StepStatus.PENDING)
                     }
+
+                    is GenerationStep.BookFetched -> {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Book Text Retrieved!",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${step.wordCount} words extracted • ${step.totalChapters} chapters found",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        ProgressStepRow(title = "1. Book text downloaded (${step.wordCount} words)", status = StepStatus.DONE)
+                        ProgressStepRow(title = "2. ${step.totalChapters} chapters structured", status = StepStatus.DONE)
+                        ProgressStepRow(title = "3. Initializing Gemini synthesis...", status = StepStatus.IN_PROGRESS)
+                    }
+
                     is GenerationStep.SplittingChapters -> {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Mapping Mountain Chapters...", style = MaterialTheme.typography.titleMedium)
+                        Text("Structuring Mountain Chapters...", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(step.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+
                     is GenerationStep.GeneratingChapters -> {
                         val progress = step.currentChapter.toFloat() / step.totalChapters.toFloat()
 
@@ -599,7 +717,7 @@ private fun GenerationProgressOverlay(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
                             text = step.chapterTitle,
@@ -609,7 +727,7 @@ private fun GenerationProgressOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         LinearProgressIndicator(
                             progress = { progress },
@@ -622,14 +740,17 @@ private fun GenerationProgressOverlay(
                             strokeCap = StrokeCap.Round
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                        Text(
-                            text = "${step.totalCardsCreated} flashcards synthesized so far",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                        // Detailed step state
+                        ProgressStepRow(title = "Book text fetched (${step.wordCount} words)", status = StepStatus.DONE)
+                        ProgressStepRow(title = "${step.totalChapters} chapters structured", status = StepStatus.DONE)
+                        ProgressStepRow(
+                            title = "Gemini synthesized ${step.totalCardsCreated} cards (${step.currentChapter}/${step.totalChapters} done)",
+                            status = StepStatus.IN_PROGRESS
                         )
                     }
+
                     is GenerationStep.GeneratingTopic -> {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
@@ -637,6 +758,7 @@ private fun GenerationProgressOverlay(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Synthesizing flashcards for '${step.topic}'", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+
                     is GenerationStep.Success -> {
                         Icon(
                             Icons.Default.CheckCircle,
@@ -646,12 +768,12 @@ private fun GenerationProgressOverlay(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Climb Ready!",
+                            text = "Mountain Ready!",
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Generated ${step.cardCount} cards for '${step.title}'",
+                            text = "Generated ${step.cardCount} flashcards for '${step.title}'",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -673,6 +795,7 @@ private fun GenerationProgressOverlay(
                             Text("Return to Library")
                         }
                     }
+
                     is GenerationStep.Error -> {
                         Icon(
                             Icons.Default.ErrorOutline,
@@ -682,7 +805,7 @@ private fun GenerationProgressOverlay(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Generation Notice",
+                            text = "Notice",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -725,9 +848,63 @@ private fun GenerationProgressOverlay(
                             Text("Dismiss")
                         }
                     }
+
                     else -> {}
                 }
             }
         }
+    }
+}
+
+private enum class StepStatus {
+    DONE, IN_PROGRESS, PENDING
+}
+
+@Composable
+private fun ProgressStepRow(title: String, status: StepStatus) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when (status) {
+            StepStatus.DONE -> {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            StepStatus.IN_PROGRESS -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+            StepStatus.PENDING -> {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(12.dp)
+                ) {}
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (status == StepStatus.IN_PROGRESS) FontWeight.Bold else FontWeight.Normal
+            ),
+            color = when (status) {
+                StepStatus.DONE -> MaterialTheme.colorScheme.onSurface
+                StepStatus.IN_PROGRESS -> MaterialTheme.colorScheme.tertiary
+                StepStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

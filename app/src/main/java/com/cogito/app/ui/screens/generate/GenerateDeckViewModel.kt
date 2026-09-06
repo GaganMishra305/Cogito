@@ -20,17 +20,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class BookRecommendation(
+    val title: String,
+    val author: String,
+    val category: String,
+    val description: String,
+    val searchKeyword: String
+)
+
 sealed class GenerationStep {
     data object Idle : GenerationStep()
     data class SearchingBooks(val query: String) : GenerationStep()
-    data class DownloadingBook(val title: String) : GenerationStep()
+    data class FetchingBook(val title: String) : GenerationStep()
+    data class BookFetched(val title: String, val wordCount: Int, val totalChapters: Int) : GenerationStep()
     data class SplittingChapters(val title: String) : GenerationStep()
     data class GeneratingChapters(
         val title: String,
         val currentChapter: Int,
         val totalChapters: Int,
         val chapterTitle: String,
-        val totalCardsCreated: Int
+        val totalCardsCreated: Int,
+        val wordCount: Int
     ) : GenerationStep()
     data class GeneratingTopic(val topic: String) : GenerationStep()
     data class Success(val deckId: Long, val cardCount: Int, val title: String) : GenerationStep()
@@ -45,6 +55,7 @@ data class GenerateDeckUiState(
     val searchResults: List<GutenbergBookItem> = emptyList(),
     val selectedBook: GutenbergBookItem? = null,
     val bookChapters: List<BookChapter> = emptyList(),
+    val recommendations: List<BookRecommendation> = defaultRecommendations,
     // Mode B (Topic)
     val topicInput: String = "",
     val topicCardCount: Int = 15,
@@ -53,7 +64,61 @@ data class GenerateDeckUiState(
     val customTextInput: String = "",
     // Progress
     val step: GenerationStep = GenerationStep.Idle
-)
+) {
+    companion object {
+        val defaultRecommendations = listOf(
+            BookRecommendation(
+                title = "Meditations",
+                author = "Marcus Aurelius",
+                category = "Stoicism",
+                description = "Personal journal of the Roman Emperor on resilience, duty, and peace.",
+                searchKeyword = "Meditations Marcus Aurelius"
+            ),
+            BookRecommendation(
+                title = "The Republic",
+                author = "Plato",
+                category = "Philosophy",
+                description = "Foundational dialogue on justice, the philosopher-king, and the cave.",
+                searchKeyword = "The Republic Plato"
+            ),
+            BookRecommendation(
+                title = "The Art of War",
+                author = "Sun Tzu",
+                category = "Strategy",
+                description = "Timeless ancient treatise on conflict resolution, deception, and victory.",
+                searchKeyword = "Art of War Sun Tzu"
+            ),
+            BookRecommendation(
+                title = "Pride and Prejudice",
+                author = "Jane Austen",
+                category = "Classics",
+                description = "Masterpiece of social satire, romance, and self-delusion.",
+                searchKeyword = "Pride and Prejudice"
+            ),
+            BookRecommendation(
+                title = "Frankenstein",
+                author = "Mary Shelley",
+                category = "Literature",
+                description = "The gothic origin of science fiction: ambition, monsters, and responsibility.",
+                searchKeyword = "Frankenstein Mary Shelley"
+            ),
+            BookRecommendation(
+                title = "The Prince",
+                author = "Niccolò Machiavelli",
+                category = "Strategy",
+                description = "Realistic treatise on political power, statecraft, and survival.",
+                searchKeyword = "The Prince Machiavelli"
+            ),
+            BookRecommendation(
+                title = "Beyond Good and Evil",
+                author = "Friedrich Nietzsche",
+                category = "Philosophy",
+                description = "Provocative critique of traditional morality and modern philosophy.",
+                searchKeyword = "Beyond Good and Evil Nietzsche"
+            )
+        )
+    }
+}
 
 class GenerateDeckViewModel(
     private val repository: DeckRepository,
@@ -66,20 +131,22 @@ class GenerateDeckViewModel(
     val uiState: StateFlow<GenerateDeckUiState> = _uiState.asStateFlow()
 
     private var activeGenerationJob: Job? = null
-    private var partiallyCreatedDeckId: Long? = null
 
     fun selectTab(tab: Int) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
-    // --- Mode A: Book Search ---
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun searchBooks() {
-        val query = _uiState.value.searchQuery.trim()
+    fun searchBooks(queryToUse: String? = null) {
+        val query = (queryToUse ?: _uiState.value.searchQuery).trim()
         if (query.isBlank()) return
+
+        if (queryToUse != null) {
+            _uiState.update { it.copy(searchQuery = queryToUse) }
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true, step = GenerationStep.SearchingBooks(query)) }
@@ -128,8 +195,8 @@ class GenerateDeckViewModel(
                 return@launch
             }
 
-            // Step 1: Download
-            _uiState.update { it.copy(step = GenerationStep.DownloadingBook(book.title)) }
+            // Step 1: Download / Fetch book text
+            _uiState.update { it.copy(step = GenerationStep.FetchingBook(book.title)) }
             val downloadResult = bookDownloader.downloadBookText(textUrl)
             if (downloadResult.isFailure) {
                 _uiState.update {
@@ -139,6 +206,7 @@ class GenerateDeckViewModel(
             }
 
             val rawText = downloadResult.getOrThrow()
+            val totalWords = ChapterSplitter.countWords(rawText)
 
             // Step 2: Split chapters
             _uiState.update { it.copy(step = GenerationStep.SplittingChapters(book.title)) }
@@ -150,7 +218,13 @@ class GenerateDeckViewModel(
                 return@launch
             }
 
-            _uiState.update { it.copy(bookChapters = chapters) }
+            _uiState.update {
+                it.copy(
+                    bookChapters = chapters,
+                    step = GenerationStep.BookFetched(book.title, totalWords, chapters.size)
+                )
+            }
+            delay(500)
 
             // Step 3: Create Deck in Room
             val deckId = repository.createBookDeck(
@@ -159,7 +233,6 @@ class GenerateDeckViewModel(
                 totalChapters = chapters.size,
                 sourceType = SourceType.GUTENBERG_BOOK
             )
-            partiallyCreatedDeckId = deckId
 
             // Step 4: Generate chapter by chapter with Gemini
             var totalCards = 0
@@ -172,7 +245,8 @@ class GenerateDeckViewModel(
                             currentChapter = chapterIndex,
                             totalChapters = chapters.size,
                             chapterTitle = chapter.title,
-                            totalCardsCreated = totalCards
+                            totalCardsCreated = totalCards,
+                            wordCount = totalWords
                         )
                     )
                 }
@@ -194,11 +268,9 @@ class GenerateDeckViewModel(
                             cardPairs = cards
                         )
                         totalCards += cards.size
-                        // Small delay to respect free tier rate limit
                         delay(600)
                     }
                     is GeminiResult.Error -> {
-                        // If it fails on a chapter, don't discard what we already generated!
                         _uiState.update {
                             it.copy(
                                 step = GenerationStep.Error(
@@ -277,6 +349,7 @@ class GenerateDeckViewModel(
                 _uiState.update { it.copy(step = GenerationStep.Error("No text found to generate flashcards from.")) }
                 return@launch
             }
+            val totalWords = ChapterSplitter.countWords(rawText)
 
             val deckId = repository.createBookDeck(
                 title = title,
@@ -295,7 +368,8 @@ class GenerateDeckViewModel(
                             currentChapter = chapterIndex,
                             totalChapters = chapters.size,
                             chapterTitle = chapter.title,
-                            totalCardsCreated = totalCards
+                            totalCardsCreated = totalCards,
+                            wordCount = totalWords
                         )
                     )
                 }

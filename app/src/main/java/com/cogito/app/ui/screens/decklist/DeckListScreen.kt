@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +29,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Fireplace
 import androidx.compose.material.icons.filled.FilterHdr
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Topic
 import androidx.compose.material.icons.filled.UploadFile
@@ -202,6 +205,31 @@ fun DeckListScreen(
                         }
                     }
 
+                    // Feature 4: Old Peaks to Revisit Section
+                    if (state.peaksToRevisit.isNotEmpty()) {
+                        item {
+                            PeaksToRevisitSection(
+                                peaks = state.peaksToRevisit,
+                                onRevisitPeak = { deckId ->
+                                    onNavigateToReview(deckId)
+                                }
+                            )
+                        }
+                    }
+
+                    // All Mountains Section Header
+                    item {
+                        Text(
+                            text = "YOUR MOUNTAINS & TOPICS",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                        )
+                    }
+
                     items(state.decks, key = { it.deck.id }) { item ->
                         DeckRowCard(
                             item = item,
@@ -245,7 +273,6 @@ fun DeckListScreen(
                 )
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Option 1: Search Classic Book
                 AddOptionRow(
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     title = "Search a Classic Book",
@@ -259,7 +286,6 @@ fun DeckListScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Option 2: Enter a Topic
                 AddOptionRow(
                     icon = Icons.Default.Topic,
                     title = "Enter Any Topic",
@@ -273,7 +299,6 @@ fun DeckListScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Option 3: Upload / Paste Text
                 AddOptionRow(
                     icon = Icons.Default.UploadFile,
                     title = "Upload or Paste Text",
@@ -313,6 +338,93 @@ fun DeckListScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PeaksToRevisitSection(
+    peaks: List<PeakToRevisit>,
+    onRevisitPeak: (Long) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "PEAKS TO REVISIT",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+
+        peaks.forEach { peak ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clickable { onRevisitPeak(peak.deck.id) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MountainVisual(
+                        coveragePercent = peak.deck.coveragePercent,
+                        height = 64.dp,
+                        width = 76.dp,
+                        showLabel = false
+                    )
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = peak.deck.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = peak.reason,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = { onRevisitPeak(peak.deck.id) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                    ) {
+                        Text("Revisit", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -492,21 +604,16 @@ private fun DeckRowCard(
                     }
                 }
 
-                // Actions: Details & Delete
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.SpaceBetween
+                // Actions: Details
+                IconButton(
+                    onClick = onDetailClick,
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    IconButton(
-                        onClick = onDetailClick,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Details",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Details",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
