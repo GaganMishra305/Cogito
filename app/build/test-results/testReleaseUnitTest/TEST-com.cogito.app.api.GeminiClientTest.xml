@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.cogito.app.api.GeminiClientTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-09-06T06:39:15" hostname="dark-horse" time="0.393">
+  <properties/>
+  <testcase name="test sanitizeJsonText strips markdown code fences" classname="com.cogito.app.api.GeminiClientTest" time="0.019"/>
+  <testcase name="test parseFlashcardsJson handles standard array" classname="com.cogito.app.api.GeminiClientTest" time="0.367"/>
+  <testcase name="test parseFlashcardsJson handles question and answer keys" classname="com.cogito.app.api.GeminiClientTest" time="0.002"/>
+  <testcase name="test parseFlashcardsJson with markdown backticks and prefix" classname="com.cogito.app.api.GeminiClientTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

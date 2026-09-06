@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.cogito.app.srs.Sm2SchedulerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-09-06T06:39:15" hostname="dark-horse" time="0.003">
+  <properties/>
+  <testcase name="test perfect score increases ease factor" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.0"/>
+  <testcase name="test ease factor clamping at minimum 1_3" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.0"/>
+  <testcase name="test third repetition scales by ease factor" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.0"/>
+  <testcase name="test second successful repetition sets 6 days interval" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.001"/>
+  <testcase name="test first successful repetition sets 1 day interval" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.0"/>
+  <testcase name="test quality less than 3 resets repetitions and sets 1 day interval" classname="com.cogito.app.srs.Sm2SchedulerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
