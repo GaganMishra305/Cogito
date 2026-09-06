@@ -6,10 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.cogito.app.data.DeckRepository
 import com.cogito.app.model.Card
 import com.cogito.app.model.Deck
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,18 +41,19 @@ class DeckDetailViewModel(
         initialValue = DeckDetailUiState()
     )
 
-    fun addCard(front: String, back: String) {
+    fun addCard(front: String, back: String, insight: String = "") {
         viewModelScope.launch {
-            repository.addCard(deckId, front.trim(), back.trim())
+            repository.addCard(deckId, front.trim(), back.trim(), insight.trim())
         }
     }
 
-    fun updateCard(card: Card, newFront: String, newBack: String) {
+    fun updateCard(card: Card, newFront: String, newBack: String, newInsight: String = card.insight) {
         viewModelScope.launch {
             repository.updateCard(
                 card.copy(
                     front = newFront.trim(),
-                    back = newBack.trim()
+                    back = newBack.trim(),
+                    insight = newInsight.trim()
                 )
             )
         }

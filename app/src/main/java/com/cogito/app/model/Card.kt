@@ -26,6 +26,8 @@ data class Card(
     val deckId: Long,
     val front: String,
     val back: String,
+    val insight: String = "", // Micro-learning lesson / core concept taught
+    val chapterTitle: String = "",
     val easeFactor: Float = 2.5f,
     val intervalDays: Int = 0,
     val repetitions: Int = 0,

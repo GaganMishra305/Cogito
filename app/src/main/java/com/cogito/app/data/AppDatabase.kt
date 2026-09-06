@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import com.cogito.app.model.Card
 import com.cogito.app.model.Deck
 
-@Database(entities = [Deck::class, Card::class], version = 1, exportSchema = false)
+@Database(entities = [Deck::class, Card::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun deckDao(): DeckDao
     abstract fun cardDao(): CardDao

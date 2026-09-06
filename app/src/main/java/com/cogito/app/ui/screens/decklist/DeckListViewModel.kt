@@ -5,12 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cogito.app.data.AppStats
 import com.cogito.app.data.DeckRepository
-import com.cogito.app.model.Card
 import com.cogito.app.model.Deck
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
@@ -25,7 +22,7 @@ data class DeckUiItem(
 data class PeakToRevisit(
     val deck: Deck,
     val reason: String,
-    val daysSinceReview: Int?,
+    val daysSinceReview: Int,
     val dueCount: Int
 )
 
@@ -71,45 +68,42 @@ class DeckListViewModel(
             val cards = repository.getCardsForDeck(deck.id).firstOrNull() ?: emptyList()
             if (cards.isEmpty()) continue
 
-            val dueCount = cards.count { it.dueDate <= now }
-            val lastReviewed = cards.mapNotNull { it.lastReviewed }.maxOrNull()
+            // Only consider decks where the user has actually reviewed cards in the past
+            val reviewedCards = cards.filter { it.lastReviewed != null }
+            if (reviewedCards.isEmpty()) continue
 
-            val daysSince = if (lastReviewed != null) {
-                TimeUnit.MILLISECONDS.toDays(now - lastReviewed).toInt()
-            } else {
-                null
-            }
+            val lastReviewed = reviewedCards.mapNotNull { it.lastReviewed }.maxOrNull() ?: continue
+            val daysSince = TimeUnit.MILLISECONDS.toDays(now - lastReviewed).toInt()
+
+            // User does not need to revisit peaks right away: minimum 3 days must have elapsed!
+            if (daysSince < 3) continue
+
+            val dueCount = cards.count { it.dueDate <= now }
 
             val reason = when {
-                dueCount > 0 -> "$dueCount cards due for spaced review"
-                deck.coveragePercent >= 90f && daysSince != null && daysSince >= 3 ->
-                    "Summit reached $daysSince days ago — reinforce timeless insights"
-                deck.coveragePercent >= 50f && daysSince != null && daysSince >= 2 ->
-                    "$daysSince days since last climb — continue upward ascent"
-                daysSince != null && daysSince >= 5 ->
-                    "Last reviewed $daysSince days ago — prevent neural fading"
-                deck.cardCount >= 5 && daysSince == null ->
-                    "Fresh peak ready for first review ascent"
-                else -> null
+                daysSince >= 7 ->
+                    "Summit reached $daysSince days ago — prevent neural fading with a quick refresh"
+                deck.coveragePercent >= 50f ->
+                    "$daysSince days since last climb — reinforce key mental models"
+                dueCount > 0 ->
+                    "$dueCount cards due from previous climb $daysSince days ago"
+                else ->
+                    "Last studied $daysSince days ago — ready for spaced maintenance"
             }
 
-            if (reason != null) {
-                candidates.add(
-                    PeakToRevisit(
-                        deck = deck,
-                        reason = reason,
-                        daysSinceReview = daysSince,
-                        dueCount = dueCount
-                    )
+            candidates.add(
+                PeakToRevisit(
+                    deck = deck,
+                    reason = reason,
+                    daysSinceReview = daysSince,
+                    dueCount = dueCount
                 )
-            }
+            )
         }
 
-        // Return up to 3 most relevant peaks to revisit
         return candidates.sortedWith(
-            compareByDescending<PeakToRevisit> { it.dueCount > 0 }
+            compareByDescending<PeakToRevisit> { it.daysSinceReview }
                 .thenByDescending { it.deck.coveragePercent }
-                .thenByDescending { it.daysSinceReview ?: 0 }
         ).take(3)
     }
 

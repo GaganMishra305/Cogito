@@ -1,5 +1,6 @@
 package com.cogito.app.data
 
+import com.cogito.app.api.gemini.MicroCardData
 import com.cogito.app.model.Card
 import com.cogito.app.model.Deck
 import com.cogito.app.model.ReviewQuality
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 data class DeckItem(
     val deck: Deck,
@@ -44,19 +46,23 @@ class DeckRepository(
     fun getDueCountForDeck(deckId: Long): Flow<Int> =
         cardDao.getDueCountForDeck(deckId, System.currentTimeMillis())
 
-    suspend fun createTopicDeck(title: String, cardPairs: List<Pair<String, String>>): Long {
+    suspend fun createTopicDeck(title: String, microCards: List<MicroCardData>): Long {
         val deck = Deck(
             title = title,
-            cardCount = cardPairs.size,
+            cardCount = microCards.size,
             sourceType = SourceType.TOPIC,
-            coveragePercent = 100f
+            coveragePercent = 0f, // Starts at 0% - earned as user studies!
+            chaptersCovered = 0
         )
         val deckId = deckDao.insertDeck(deck)
-        val cards = cardPairs.map { (front, back) ->
+        val cards = microCards.map { item ->
             Card(
                 deckId = deckId,
-                front = front,
-                back = back
+                insight = item.insight,
+                chapterTitle = "Topic Overview",
+                front = item.front,
+                back = item.back,
+                dueDate = System.currentTimeMillis()
             )
         }
         cardDao.insertCards(cards)
@@ -76,35 +82,42 @@ class DeckRepository(
             gutenbergBookId = gutenbergBookId,
             totalChapters = totalChapters,
             chaptersCovered = 0,
-            coveragePercent = 0f
+            coveragePercent = 0f // Brand new climb starts at 0% Basecamp!
         )
         return deckDao.insertDeck(deck)
     }
 
     suspend fun appendChapterCards(
         deckId: Long,
-        chaptersCovered: Int,
+        chapterIndex: Int,
         totalChapters: Int,
-        cardPairs: List<Pair<String, String>>
+        chapterTitle: String,
+        cardData: List<MicroCardData>
     ) {
-        val cards = cardPairs.map { (front, back) ->
+        val now = System.currentTimeMillis()
+        // Stagger chapters across days: Chapter 1 is ready immediately (Day 0)
+        // Chapter 2 unlocks Day 1, Chapter 3 Day 2, etc. (Can always study ahead)
+        val dayOffset = (chapterIndex - 1).coerceAtLeast(0)
+        val initialDueDate = now + (dayOffset * 24L * 60 * 60 * 1000L)
+
+        val cards = cardData.map { item ->
             Card(
                 deckId = deckId,
-                front = front,
-                back = back
+                insight = item.insight,
+                chapterTitle = chapterTitle,
+                front = item.front,
+                back = item.back,
+                dueDate = initialDueDate
             )
         }
         cardDao.insertCards(cards)
         val totalCardsInDeck = cardDao.getCardCountForDeck(deckId)
-        val coverage = if (totalChapters > 0) {
-            (chaptersCovered.toFloat() / totalChapters.toFloat()) * 100f
-        } else {
-            100f
-        }
+
+        // Peak progress remains at actual user mastery (0% initially, not artificial 100%)
         deckDao.updateDeckProgress(
             id = deckId,
-            chaptersCovered = chaptersCovered,
-            coveragePercent = coverage.coerceIn(0f, 100f),
+            chaptersCovered = 0,
+            coveragePercent = 0f,
             cardCount = totalCardsInDeck
         )
     }
@@ -127,12 +140,37 @@ class DeckRepository(
             lastReviewed = result.lastReviewed
         )
         cardDao.updateCard(updated)
+
+        // Update mountain elevation progress based on user's real mastery!
+        updateDeckClimbProgress(card.deckId)
+
         return updated
     }
 
-    suspend fun addCard(deckId: Long, front: String, back: String): Long {
+    private suspend fun updateDeckClimbProgress(deckId: Long) {
+        val deck = deckDao.getDeckById(deckId) ?: return
+        val cards = cardDao.getCardsForDeckSync(deckId)
+        if (cards.isEmpty()) return
+
+        // Cards learned: user has successfully reviewed them (repetitions > 0 or lastReviewed != null)
+        val learnedCards = cards.count { it.repetitions > 0 }
+        val coverage = ((learnedCards.toFloat() / cards.size.toFloat()) * 100f).coerceIn(0f, 100f)
+
+        val totalChapters = deck.totalChapters ?: 1
+        val chaptersCovered = ((coverage / 100f) * totalChapters).roundToInt().coerceIn(0, totalChapters)
+
+        deckDao.updateDeckProgress(
+            id = deckId,
+            chaptersCovered = chaptersCovered,
+            coveragePercent = coverage,
+            cardCount = cards.size
+        )
+    }
+
+    suspend fun addCard(deckId: Long, front: String, back: String, insight: String = ""): Long {
         val card = Card(
             deckId = deckId,
+            insight = insight,
             front = front,
             back = back
         )
@@ -150,6 +188,7 @@ class DeckRepository(
         cardDao.deleteCard(card)
         val count = cardDao.getCardCountForDeck(card.deckId)
         deckDao.updateDeckCardCount(card.deckId, count)
+        updateDeckClimbProgress(card.deckId)
     }
 
     suspend fun deleteDeck(deckId: Long) {

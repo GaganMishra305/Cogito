@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cogito.app.api.gemini.GeminiClient
 import com.cogito.app.api.gemini.GeminiResult
+import com.cogito.app.api.gemini.MicroCardData
 import com.cogito.app.api.gutenberg.GutendexApiService
 import com.cogito.app.api.gutenberg.GutenbergBookDownloader
 import com.cogito.app.api.gutenberg.GutenbergBookItem
@@ -48,21 +49,17 @@ sealed class GenerationStep {
 }
 
 data class GenerateDeckUiState(
-    val selectedTab: Int = 0, // 0: Book Search, 1: Topic, 2: Upload Text
-    // Mode A (Book)
+    val selectedTab: Int = 0,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val searchResults: List<GutenbergBookItem> = emptyList(),
     val selectedBook: GutenbergBookItem? = null,
     val bookChapters: List<BookChapter> = emptyList(),
     val recommendations: List<BookRecommendation> = defaultRecommendations,
-    // Mode B (Topic)
     val topicInput: String = "",
     val topicCardCount: Int = 15,
-    // Mode C (Upload/Paste Text)
     val customTitleInput: String = "",
     val customTextInput: String = "",
-    // Progress
     val step: GenerationStep = GenerationStep.Idle
 ) {
     companion object {
@@ -184,7 +181,7 @@ class GenerateDeckViewModel(
         _uiState.update { it.copy(selectedBook = book) }
     }
 
-    fun startBookGeneration(book: GutenbergBookItem, cardsPerChapter: Int = 5) {
+    fun startBookGeneration(book: GutenbergBookItem, cardsPerChapter: Int = 6) {
         activeGenerationJob?.cancel()
         activeGenerationJob = viewModelScope.launch {
             val textUrl = book.getPlainTextUrl()
@@ -195,7 +192,7 @@ class GenerateDeckViewModel(
                 return@launch
             }
 
-            // Step 1: Download / Fetch book text
+            // Step 1: Download book text
             _uiState.update { it.copy(step = GenerationStep.FetchingBook(book.title)) }
             val downloadResult = bookDownloader.downloadBookText(textUrl)
             if (downloadResult.isFailure) {
@@ -224,9 +221,9 @@ class GenerateDeckViewModel(
                     step = GenerationStep.BookFetched(book.title, totalWords, chapters.size)
                 )
             }
-            delay(500)
+            delay(400)
 
-            // Step 3: Create Deck in Room
+            // Step 3: Create Deck in Room (Coverage starts at 0% Basecamp!)
             val deckId = repository.createBookDeck(
                 title = book.title,
                 gutenbergBookId = book.id,
@@ -263,12 +260,13 @@ class GenerateDeckViewModel(
                         val cards = geminiResult.data
                         repository.appendChapterCards(
                             deckId = deckId,
-                            chaptersCovered = chapterIndex,
+                            chapterIndex = chapterIndex,
                             totalChapters = chapters.size,
-                            cardPairs = cards
+                            chapterTitle = chapter.title,
+                            cardData = cards
                         )
                         totalCards += cards.size
-                        delay(600)
+                        delay(500)
                     }
                     is GeminiResult.Error -> {
                         _uiState.update {
@@ -386,12 +384,13 @@ class GenerateDeckViewModel(
                         val cards = geminiResult.data
                         repository.appendChapterCards(
                             deckId = deckId,
-                            chaptersCovered = chapterIndex,
+                            chapterIndex = chapterIndex,
                             totalChapters = chapters.size,
-                            cardPairs = cards
+                            chapterTitle = chapter.title,
+                            cardData = cards
                         )
                         totalCards += cards.size
-                        delay(600)
+                        delay(500)
                     }
                     is GeminiResult.Error -> {
                         _uiState.update {

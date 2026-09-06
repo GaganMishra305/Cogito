@@ -16,7 +16,7 @@ data class Content(
 )
 
 data class Part(
-    val text: String
+    val text: String? = null
 )
 
 data class GenerationConfig(
@@ -50,17 +50,33 @@ data class GeminiError(
     val status: String? = null
 )
 
+data class MicroCardData(
+    val insight: String,
+    val front: String,
+    val back: String
+)
+
 data class RawFlashcard(
+    @SerializedName("insight") val insight: String? = null,
+    @SerializedName("lesson") val lesson: String? = null,
+    @SerializedName("context") val context: String? = null,
     @SerializedName("front") val front: String? = null,
-    @SerializedName("back") val back: String? = null,
     @SerializedName("question") val question: String? = null,
-    @SerializedName("answer") val answer: String? = null
+    @SerializedName("back") val back: String? = null,
+    @SerializedName("answer") val answer: String? = null,
+    @SerializedName("takeaway") val takeaway: String? = null
 ) {
-    fun toCardPair(): Pair<String, String>? {
+    fun toMicroCard(): MicroCardData? {
         val q = front?.trim() ?: question?.trim()
-        val a = back?.trim() ?: answer?.trim()
+        val a = back?.trim() ?: answer?.trim() ?: takeaway?.trim()
+        val ins = insight?.trim() ?: lesson?.trim() ?: context?.trim() ?: ""
+
         return if (!q.isNullOrEmpty() && !a.isNullOrEmpty()) {
-            Pair(q, a)
+            MicroCardData(
+                insight = ins,
+                front = q,
+                back = a
+            )
         } else {
             null
         }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,7 +125,7 @@ fun DeckDetailScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Header Card with Mountain visual if book
+                        // Header Card with Mountain visual
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -184,7 +185,7 @@ fun DeckDetailScreen(
                                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (state.dueCount > 0) "Review ${state.dueCount} Due Cards" else "Study All Cards Ahead",
+                                            text = if (state.dueCount > 0) "Review ${state.dueCount} Due Cards" else "Study Ahead (All Cards)",
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -202,7 +203,7 @@ fun DeckDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "FLASHCARDS (${state.cards.size})",
+                                    text = "MICRO-LEARNING CARDS (${state.cards.size})",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         letterSpacing = 1.sp,
                                         fontWeight = FontWeight.Bold
@@ -229,19 +230,23 @@ fun DeckDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        if (card.insight.isNotBlank()) {
+                                            Text(
+                                                text = card.insight,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                        }
+
                                         Text(
-                                            text = card.front,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = card.back,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "Q: ${card.front}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
 
@@ -267,25 +272,32 @@ fun DeckDetailScreen(
 
     // Add Card Dialog
     if (showAddDialog) {
+        var insight by remember { mutableStateOf("") }
         var front by remember { mutableStateOf("") }
         var back by remember { mutableStateOf("") }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Flashcard") },
+            title = { Text("Add Micro-Learning Card") },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = insight,
+                        onValueChange = { insight = it },
+                        label = { Text("The Concept (Micro-Lesson)") },
+                        placeholder = { Text("Teach the core idea in 2-3 sentences") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(
                         value = front,
                         onValueChange = { front = it },
-                        label = { Text("Question (Front)") },
+                        label = { Text("Active Recall Question") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = back,
                         onValueChange = { back = it },
-                        label = { Text("Answer (Back)") },
+                        label = { Text("Key Takeaway / Answer") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -294,7 +306,7 @@ fun DeckDetailScreen(
                 Button(
                     onClick = {
                         if (front.isNotBlank() && back.isNotBlank()) {
-                            viewModel.addCard(front, back)
+                            viewModel.addCard(front, back, insight)
                             showAddDialog = false
                         }
                     },
@@ -314,25 +326,31 @@ fun DeckDetailScreen(
     // Edit Card Dialog
     if (editingCard != null) {
         val card = editingCard!!
+        var insight by remember { mutableStateOf(card.insight) }
         var front by remember { mutableStateOf(card.front) }
         var back by remember { mutableStateOf(card.back) }
 
         AlertDialog(
             onDismissRequest = { editingCard = null },
-            title = { Text("Edit Flashcard") },
+            title = { Text("Edit Micro-Learning Card") },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = insight,
+                        onValueChange = { insight = it },
+                        label = { Text("The Concept (Micro-Lesson)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(
                         value = front,
                         onValueChange = { front = it },
-                        label = { Text("Question (Front)") },
+                        label = { Text("Active Recall Question") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = back,
                         onValueChange = { back = it },
-                        label = { Text("Answer (Back)") },
+                        label = { Text("Key Takeaway / Answer") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -341,7 +359,7 @@ fun DeckDetailScreen(
                 Button(
                     onClick = {
                         if (front.isNotBlank() && back.isNotBlank()) {
-                            viewModel.updateCard(card, front, back)
+                            viewModel.updateCard(card, front, back, insight)
                             editingCard = null
                         }
                     },

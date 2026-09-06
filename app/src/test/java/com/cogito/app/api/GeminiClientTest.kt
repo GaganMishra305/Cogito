@@ -20,7 +20,7 @@ class GeminiClientTest {
         val fenced = """
             ```json
             [
-              {"front": "What is Rome?", "back": "Capital of Italy"}
+              {"insight": "Lesson here", "front": "What is Rome?", "back": "Capital of Italy"}
             ]
             ```
         """.trimIndent()
@@ -31,19 +31,23 @@ class GeminiClientTest {
     }
 
     @Test
-    fun `test parseFlashcardsJson handles standard array`() {
+    fun `test parseFlashcardsJson handles micro-learning array with insight`() {
         val client = GeminiClient(fakeApiKeyProvider)
         val json = """
             [
-              {"front": "Q1", "back": "A1"},
-              {"front": "Q2", "back": "A2"}
+              {
+                "insight": "Marcus Aurelius reminds himself that life is fleeting.",
+                "front": "Why does Marcus view fame as trivial?",
+                "back": "Because both the praiser and the praised will soon be dead and forgotten."
+              }
             ]
         """.trimIndent()
 
         val cards = client.parseFlashcardsJson(json)
-        assertEquals(2, cards.size)
-        assertEquals("Q1", cards[0].first)
-        assertEquals("A1", cards[0].second)
+        assertEquals(1, cards.size)
+        assertEquals("Marcus Aurelius reminds himself that life is fleeting.", cards[0].insight)
+        assertEquals("Why does Marcus view fame as trivial?", cards[0].front)
+        assertEquals("Because both the praiser and the praised will soon be dead and forgotten.", cards[0].back)
     }
 
     @Test
@@ -57,8 +61,9 @@ class GeminiClientTest {
 
         val cards = client.parseFlashcardsJson(json)
         assertEquals(1, cards.size)
-        assertEquals("Q1", cards[0].first)
-        assertEquals("A1", cards[0].second)
+        assertEquals("Q1", cards[0].front)
+        assertEquals("A1", cards[0].back)
+        assertEquals("", cards[0].insight)
     }
 
     @Test
@@ -68,13 +73,18 @@ class GeminiClientTest {
             Here are your cards:
             ```json
             [
-              {"front": "What is Cogito?", "back": "A micro-learning app."}
+              {
+                "insight": "Active recall accelerates retention.",
+                "front": "What is Cogito?",
+                "back": "A micro-learning app that replaces doom scrolling."
+              }
             ]
             ```
         """.trimIndent()
 
         val cards = client.parseFlashcardsJson(text)
         assertEquals(1, cards.size)
-        assertEquals("What is Cogito?", cards[0].first)
+        assertEquals("Active recall accelerates retention.", cards[0].insight)
+        assertEquals("What is Cogito?", cards[0].front)
     }
 }

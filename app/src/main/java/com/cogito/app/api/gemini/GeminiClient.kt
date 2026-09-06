@@ -25,7 +25,7 @@ class GeminiClient(
     suspend fun generateFlashcardsForTopic(
         topic: String,
         cardCount: Int = 15
-    ): GeminiResult<List<Pair<String, String>>> {
+    ): GeminiResult<List<MicroCardData>> {
         val apiKey = apiKeyProvider.getApiKey()
         if (apiKey.isBlank()) {
             return GeminiResult.Error("Gemini API key is not configured. Please add your key in Settings.")
@@ -34,15 +34,15 @@ class GeminiClient(
         val prompt = buildTopicPrompt(topic, cardCount)
         val model = apiKeyProvider.getSelectedModel()
 
-        return callGeminiWithRetry(model, apiKey, prompt)
+        return callGeminiWithFallback(model, apiKey, prompt)
     }
 
     suspend fun generateFlashcardsForChapter(
         bookTitle: String,
         chapterTitle: String,
         chapterText: String,
-        cardCount: Int = 10
-    ): GeminiResult<List<Pair<String, String>>> {
+        cardCount: Int = 8
+    ): GeminiResult<List<MicroCardData>> {
         val apiKey = apiKeyProvider.getApiKey()
         if (apiKey.isBlank()) {
             return GeminiResult.Error("Gemini API key is not configured. Please add your key in Settings.")
@@ -51,77 +51,34 @@ class GeminiClient(
         val prompt = buildChapterPrompt(bookTitle, chapterTitle, chapterText, cardCount)
         val model = apiKeyProvider.getSelectedModel()
 
-        return callGeminiWithRetry(model, apiKey, prompt)
+        return callGeminiWithFallback(model, apiKey, prompt)
     }
 
-    private suspend fun callGeminiWithRetry(
-        model: String,
+    private suspend fun callGeminiWithFallback(
+        preferredModel: String,
         apiKey: String,
-        prompt: String,
-        maxRetries: Int = 2
-    ): GeminiResult<List<Pair<String, String>>> {
-        var currentAttempt = 0
-        var currentModel = model
+        prompt: String
+    ): GeminiResult<List<MicroCardData>> {
+        val modelsToTry = listOf(
+            preferredModel,
+            "gemini-flash-lite-latest",
+            "gemini-3.1-flash-lite",
+            "gemini-3.6-flash"
+        ).distinct()
+
         var lastErrorMessage = "Unknown error"
 
-        while (currentAttempt <= maxRetries) {
-            try {
-                val request = GenerateContentRequest(
-                    contents = listOf(
-                        Content(parts = listOf(Part(text = prompt)))
-                    ),
-                    generationConfig = GenerationConfig(
-                        responseMimeType = "application/json",
-                        temperature = 0.7f
-                    )
-                )
-
-                val response = apiService.generateContent(currentModel, apiKey, request)
-
-                if (response.isSuccessful) {
-                    val body = response.body()
-                    val candidate = body?.candidates?.firstOrNull()
-                    val responseText = candidate?.content?.parts?.firstOrNull()?.text
-
-                    if (responseText.isNullOrBlank()) {
-                        return GeminiResult.Error("Model returned an empty response.")
+        for (model in modelsToTry) {
+            val result = executeGenerateRequest(model, apiKey, prompt)
+            when (result) {
+                is GeminiResult.Success -> return result
+                is GeminiResult.Error -> {
+                    lastErrorMessage = result.message
+                    if (result.isRateLimit) {
+                        delay(2000)
+                    } else {
+                        delay(500)
                     }
-
-                    val cards = parseFlashcardsJson(responseText)
-                    if (cards.isEmpty()) {
-                        return GeminiResult.Error("Failed to parse flashcards from model response.")
-                    }
-                    return GeminiResult.Success(cards)
-                } else {
-                    val code = response.code()
-                    val errorBody = response.errorBody()?.string() ?: ""
-                    lastErrorMessage = "API error ($code): $errorBody"
-
-                    // If 503 (model overloaded), auto-fallback to gemini-3.6-flash if using another model
-                    if (code == 503 && currentModel != ApiKeyManager.DEFAULT_MODEL) {
-                        currentModel = ApiKeyManager.DEFAULT_MODEL
-                        currentAttempt++
-                        delay(1000)
-                        continue
-                    }
-
-                    if (code == 429) {
-                        currentAttempt++
-                        if (currentAttempt <= maxRetries) {
-                            delay(2000L * currentAttempt)
-                            continue
-                        }
-                        return GeminiResult.Error("Rate limit reached. Please wait a moment before trying again.", isRateLimit = true)
-                    } else if (code == 400 && errorBody.contains("API_KEY_INVALID", ignoreCase = true)) {
-                        return GeminiResult.Error("Invalid Gemini API Key. Please verify your key in Settings.")
-                    }
-                    return GeminiResult.Error(lastErrorMessage)
-                }
-            } catch (e: Exception) {
-                lastErrorMessage = e.localizedMessage ?: "Network connection error."
-                currentAttempt++
-                if (currentAttempt <= maxRetries) {
-                    delay(1500L * currentAttempt)
                 }
             }
         }
@@ -129,13 +86,69 @@ class GeminiClient(
         return GeminiResult.Error(lastErrorMessage)
     }
 
-    fun parseFlashcardsJson(rawJson: String): List<Pair<String, String>> {
+    private suspend fun executeGenerateRequest(
+        model: String,
+        apiKey: String,
+        prompt: String
+    ): GeminiResult<List<MicroCardData>> {
+        try {
+            val request = GenerateContentRequest(
+                contents = listOf(
+                    Content(parts = listOf(Part(text = prompt)))
+                ),
+                generationConfig = GenerationConfig(
+                    responseMimeType = "application/json",
+                    temperature = 0.7f
+                )
+            )
+
+            val response = apiService.generateContent(model, apiKey, request)
+
+            if (response.isSuccessful) {
+                val body = response.body()
+                val candidate = body?.candidates?.firstOrNull()
+                // Extract text from parts, filtering out empty or null parts
+                val responseText = candidate?.content?.parts
+                    ?.mapNotNull { it.text }
+                    ?.filter { it.isNotBlank() }
+                    ?.joinToString("\n")
+
+                if (responseText.isNullOrBlank()) {
+                    return GeminiResult.Error("Model returned an empty response.")
+                }
+
+                val cards = parseFlashcardsJson(responseText)
+                if (cards.isEmpty()) {
+                    return GeminiResult.Error("Failed to parse micro-learning cards from model response.")
+                }
+                return GeminiResult.Success(cards)
+            } else {
+                val code = response.code()
+                val errorBody = response.errorBody()?.string() ?: ""
+
+                if (code == 503) {
+                    return GeminiResult.Error("Model $model temporarily at capacity.", isRateLimit = false)
+                }
+                if (code == 429) {
+                    return GeminiResult.Error("Rate limit reached. Please wait a moment.", isRateLimit = true)
+                }
+                if (code == 400 && errorBody.contains("API_KEY_INVALID", ignoreCase = true)) {
+                    return GeminiResult.Error("Invalid Gemini API Key. Please verify your key in Settings.")
+                }
+                return GeminiResult.Error("API error ($code): $errorBody")
+            }
+        } catch (e: Exception) {
+            return GeminiResult.Error(e.localizedMessage ?: "Network connection error.")
+        }
+    }
+
+    fun parseFlashcardsJson(rawJson: String): List<MicroCardData> {
         val cleanJson = sanitizeJsonText(rawJson)
 
         return try {
             val listType = object : TypeToken<List<RawFlashcard>>() {}.type
             val rawList: List<RawFlashcard> = gson.fromJson(cleanJson, listType) ?: emptyList()
-            rawList.mapNotNull { it.toCardPair() }
+            rawList.mapNotNull { it.toMicroCard() }
         } catch (e: Exception) {
             val arrayStart = cleanJson.indexOf('[')
             val arrayEnd = cleanJson.lastIndexOf(']')
@@ -144,7 +157,7 @@ class GeminiClient(
                 try {
                     val listType = object : TypeToken<List<RawFlashcard>>() {}.type
                     val rawList: List<RawFlashcard> = gson.fromJson(subJson, listType) ?: emptyList()
-                    rawList.mapNotNull { it.toCardPair() }
+                    rawList.mapNotNull { it.toMicroCard() }
                 } catch (e2: Exception) {
                     emptyList()
                 }
@@ -155,29 +168,46 @@ class GeminiClient(
     }
 
     companion object {
-        fun buildTopicPrompt(topic: String, cardCount: Int): String {
-            return "Generate $cardCount flashcards for studying the topic: '$topic'. " +
-                    "Each card should have a clear, concise question on the front and a correct, concise answer on the back. " +
-                    "Return ONLY a JSON array of objects with 'front' and 'back' string fields. No other text."
-        }
-
         fun buildChapterPrompt(
             bookTitle: String,
             chapterTitle: String,
             chapterText: String,
             cardCount: Int
         ): String {
-            val safeChapterText = if (chapterText.length > 50_000) {
-                chapterText.take(50_000) + "\n...[truncated]"
+            val safeChapterText = if (chapterText.length > 45_000) {
+                chapterText.take(45_000) + "\n...[truncated]"
             } else {
                 chapterText
             }
 
-            return "Here is the text of $chapterTitle from '$bookTitle':\n\n" +
-                    "$safeChapterText\n\n" +
-                    "Generate $cardCount flashcards testing understanding of the key events, characters, ideas, or arguments in this chapter. " +
-                    "Each card should have a clear question on the front and a correct, concise answer on the back. " +
-                    "Return ONLY a JSON array of objects with 'front' and 'back' string fields. No other text."
+            return """
+You are an expert educator and philosopher transforming '$bookTitle' ($chapterTitle) into bite-sized micro-learning cards.
+CRITICAL PEDAGOGICAL RULE: This is a MICRO-LEARNING app to replace social media scrolling with reading classic books. The user HAS NOT read the book yet! DO NOT ask quiz questions without teaching the concept first.
+
+For each card, provide:
+1. "insight": TEACH FIRST. A clear, absorbing 2-4 sentence explanation or story summarizing a key philosophical insight, character turning point, or core argument from this chapter. The reader must learn the concept directly by reading this paragraph.
+2. "front": ACTIVE RECALL. A thought-provoking reflection or question asking the reader to explain or apply the wisdom they just learned in the "insight" above.
+3. "back": KEY TAKEAWAY. A concise, memorable answer with the core takeaway and actionable life application.
+
+Generate $cardCount cards from this chapter:
+$safeChapterText
+
+Return ONLY a valid JSON array of objects with keys: "insight", "front", "back". No other text.
+""".trimIndent()
+        }
+
+        fun buildTopicPrompt(topic: String, cardCount: Int): String {
+            return """
+You are an expert micro-learning instructor teaching the topic: '$topic'.
+CRITICAL RULE: The user is here to learn and absorb this topic in bite-sized chunks to replace doom-scrolling. DO NOT ask quiz questions without teaching first!
+
+For each card, provide:
+1. "insight": TEACH FIRST. A clear, engaging 2-4 sentence explanation of a core mechanism, foundational principle, or key historical event of this topic.
+2. "front": ACTIVE RECALL. A question or reflection prompting the reader to apply or explain the concept they just learned above.
+3. "back": KEY TAKEAWAY. A clear, crisp answer reinforcing the core concept.
+
+Generate $cardCount cards. Return ONLY a valid JSON array of objects with keys: "insight", "front", "back". No other text.
+""".trimIndent()
         }
 
         fun sanitizeJsonText(text: String): String {
