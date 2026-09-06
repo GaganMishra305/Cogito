@@ -12,25 +12,32 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+import android.content.Context
+import com.cogito.app.notification.AntiDoomscrollNotificationManager
+
 data class SettingsUiState(
     val apiKeyInput: String = "",
     val selectedModel: String = ApiKeyManager.DEFAULT_MODEL,
     val isTestingKey: Boolean = false,
     val validationMessage: String? = null,
     val isValidationSuccess: Boolean = false,
-    val isApiKeyConfigured: Boolean = false
+    val isApiKeyConfigured: Boolean = false,
+    val isNudgesEnabled: Boolean = true,
+    val nudgeTestFeedback: String? = null
 )
 
 class SettingsViewModel(
     private val apiKeyManager: ApiKeyManager,
-    private val geminiClient: GeminiClient
+    private val geminiClient: GeminiClient,
+    private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             apiKeyInput = apiKeyManager.getApiKey(),
             selectedModel = apiKeyManager.getSelectedModel(),
-            isApiKeyConfigured = apiKeyManager.hasApiKey()
+            isApiKeyConfigured = apiKeyManager.hasApiKey(),
+            isNudgesEnabled = AntiDoomscrollNotificationManager.isNudgesEnabled(context)
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -94,13 +101,32 @@ class SettingsViewModel(
         }
     }
 
+    fun toggleNudges(enabled: Boolean) {
+        AntiDoomscrollNotificationManager.setNudgesEnabled(context, enabled)
+        _uiState.update { it.copy(isNudgesEnabled = enabled) }
+    }
+
+    fun sendTestNudge() {
+        val posted = AntiDoomscrollNotificationManager.showMockNudge(context, isTest = true)
+        _uiState.update {
+            it.copy(
+                nudgeTestFeedback = if (posted) {
+                    "Mocking nudge dispatched! Check your notification drawer."
+                } else {
+                    "Unable to post notification. Check that notification permission is allowed."
+                }
+            )
+        }
+    }
+
     class Factory(
         private val apiKeyManager: ApiKeyManager,
-        private val geminiClient: GeminiClient
+        private val geminiClient: GeminiClient,
+        private val context: Context
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(apiKeyManager, geminiClient) as T
+            return SettingsViewModel(apiKeyManager, geminiClient, context) as T
         }
     }
 }

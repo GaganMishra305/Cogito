@@ -106,7 +106,7 @@ fun NavGraph(
 
         composable(Screen.Settings.route) {
             val viewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.Factory(app.apiKeyManager, app.geminiClient)
+                factory = SettingsViewModel.Factory(app.apiKeyManager, app.geminiClient, app)
             )
             SettingsScreen(
                 viewModel = viewModel,

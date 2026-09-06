@@ -43,6 +43,12 @@ class CogitoApplication : Application() {
         gutendexService = GutendexApiService.create()
         gutenbergSearchService = GutenbergSearchService(gutendexService)
         bookDownloader = GutenbergBookDownloader()
+
+        // Initialize Anti-Doomscroll notification channel & periodic schedule
+        com.cogito.app.notification.AntiDoomscrollNotificationManager.initChannel(this)
+        if (com.cogito.app.notification.AntiDoomscrollNotificationManager.isNudgesEnabled(this)) {
+            com.cogito.app.notification.AntiDoomscrollNotificationManager.schedulePeriodicNudges(this)
+        }
     }
 
     companion object {

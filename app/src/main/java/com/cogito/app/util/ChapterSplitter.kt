@@ -71,11 +71,13 @@ object ChapterSplitter {
                 val chapterBody = cleanText.substring(startIndex, endIndex).trim()
                 val wordCount = countWords(chapterBody)
 
+                val cleanTitle = cleanChapterTitle(headerTitle)
+
                 if (wordCount >= MIN_CHAPTER_WORDS || i == matches.size - 1) {
                     chapters.add(
                         BookChapter(
                             chapterIndex = chapterNum++,
-                            title = headerTitle.take(60),
+                            title = cleanTitle,
                             content = chapterBody,
                             wordCount = wordCount
                         )
@@ -90,6 +92,42 @@ object ChapterSplitter {
 
         // Fallback: chunk by word count
         return chunkByWordCount(cleanText)
+    }
+
+    fun cleanChapterTitle(raw: String): String {
+        var title = raw.trim()
+        if (title.isBlank()) return "Micro-Lesson"
+
+        // Remove citations, footnote numbers like (4), [1], Gr. to M'h, C.
+        title = title.replace(Regex("""\(\d+\)"""), "")
+        title = title.replace(Regex("""\[\d+\]"""), "")
+        title = title.replace(Regex("""(?i)\b(?:GR\.|LAT\.|ED\.|NOTE)[^\n\r]*"""), "")
+        title = title.replace("\"", "").replace("'", "")
+        title = title.replace(Regex("""\s+"""), " ").trim()
+
+        // Match main heading pattern: BOOK II, CHAPTER 1, etc.
+        val match = Regex(
+            """^(?:BOOK|CHAPTER|CANTO|ACT|PART|SECTION)\s+([0-9IVXLCDMivxlcdm]+|[A-Za-z]+)(?:[\s\.\:\-]+(.*))?${'$'}""",
+            RegexOption.IGNORE_CASE
+        ).find(title)
+
+        if (match != null) {
+            val rawType = title.takeWhile { it.isLetter() }
+            val word = rawType.lowercase().replaceFirstChar { it.uppercase() }
+            val num = match.groupValues[1].uppercase()
+            val rest = match.groupValues[2].trim().trim('.', ':', '-', ' ')
+
+            return if (rest.isNotBlank() && rest.length > 2 && !rest.startsWith("BOTH TO", ignoreCase = true)) {
+                val cleanRest = rest.take(28).trim().lowercase().split(" ").joinToString(" ") { part ->
+                    part.replaceFirstChar { it.uppercase() }
+                }
+                "$word $num • $cleanRest"
+            } else {
+                "$word $num"
+            }
+        }
+
+        return title.take(30).trim()
     }
 
     private fun chunkByWordCount(text: String): List<BookChapter> {

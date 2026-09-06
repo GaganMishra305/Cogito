@@ -47,10 +47,23 @@ class ChapterSplitterTest {
 
         val chapters = ChapterSplitter.splitIntoChapters(content)
         assertEquals(2, chapters.size)
-        assertEquals("CHAPTER I.", chapters[0].title)
-        assertEquals("CHAPTER II.", chapters[1].title)
+        assertEquals("Chapter I", chapters[0].title)
+        assertEquals("Chapter II", chapters[1].title)
         assertEquals(1, chapters[0].chapterIndex)
         assertEquals(2, chapters[1].chapterIndex)
+    }
+
+    @Test
+    fun `test clean chapter title removes editorial noise and quotes`() {
+        val messyTitle = "BOOK II \"BOTH TO FREQUENT\" (4). GR. TO M'H, C."
+        val cleaned = ChapterSplitter.cleanChapterTitle(messyTitle)
+        assertEquals("Book II", cleaned)
+
+        val standardTitle = "CHAPTER I."
+        assertEquals("Chapter I", ChapterSplitter.cleanChapterTitle(standardTitle))
+
+        val titleWithSubtitle = "Chapter 1: The Journey Begins"
+        assertEquals("Chapter 1 • The Journey Begins", ChapterSplitter.cleanChapterTitle(titleWithSubtitle))
     }
 
     @Test

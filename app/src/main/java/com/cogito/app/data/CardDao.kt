@@ -17,10 +17,10 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE deckId = :deckId ORDER BY id ASC")
     suspend fun getCardsForDeckSync(deckId: Long): List<Card>
 
-    @Query("SELECT * FROM cards WHERE deckId = :deckId AND dueDate <= :currentTime ORDER BY dueDate ASC")
+    @Query("SELECT * FROM cards WHERE deckId = :deckId AND dueDate <= :currentTime ORDER BY dueDate ASC, id ASC")
     fun getDueCardsForDeck(deckId: Long, currentTime: Long): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards WHERE deckId = :deckId AND dueDate <= :currentTime ORDER BY dueDate ASC")
+    @Query("SELECT * FROM cards WHERE deckId = :deckId AND dueDate <= :currentTime ORDER BY dueDate ASC, id ASC")
     suspend fun getDueCardsForDeckSync(deckId: Long, currentTime: Long): List<Card>
 
     @Query("SELECT COUNT(*) FROM cards WHERE deckId = :deckId AND dueDate <= :currentTime")

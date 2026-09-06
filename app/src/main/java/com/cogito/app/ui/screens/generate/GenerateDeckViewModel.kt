@@ -192,7 +192,7 @@ class GenerateDeckViewModel(
         startBookGeneration(book)
     }
 
-    fun startBookGeneration(book: GutenbergBookItem, cardsPerChapter: Int = 6) {
+    fun startBookGeneration(book: GutenbergBookItem, cardsPerChapter: Int = 8) {
         activeGenerationJob?.cancel()
         activeGenerationJob = viewModelScope.launch {
             val textUrl = book.getPlainTextUrl()
@@ -387,7 +387,7 @@ class GenerateDeckViewModel(
                     bookTitle = title,
                     chapterTitle = chapter.title,
                     chapterText = chapter.content,
-                    cardCount = 5
+                    cardCount = 8
                 )
 
                 when (geminiResult) {

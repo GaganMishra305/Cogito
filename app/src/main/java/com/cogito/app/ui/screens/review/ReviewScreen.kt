@@ -1,11 +1,16 @@
 package com.cogito.app.ui.screens.review
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -128,24 +133,37 @@ fun ReviewScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Progress bar
-                        val progressFraction = (state.currentIndex.toFloat() / state.queue.size.toFloat()).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { progressFraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            strokeCap = StrokeCap.Round
+                        // Sleek Left-to-Right Animated Progress Bar (No confusing right-side dots)
+                        val targetProgress = if (state.queue.isNotEmpty()) {
+                            ((state.currentIndex + 1).toFloat() / state.queue.size.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = targetProgress,
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            label = "reviewProgress"
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(animatedProgress)
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         // Interactive 3D Card
                         FlashCardView(
@@ -155,7 +173,7 @@ fun ReviewScreen(
                             modifier = Modifier.weight(1f)
                         )
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // Bottom Actions: Tap to flip OR SM-2 Recall Rating Buttons
                         AnimatedContent(

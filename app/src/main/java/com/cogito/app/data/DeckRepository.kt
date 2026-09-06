@@ -6,6 +6,7 @@ import com.cogito.app.model.Deck
 import com.cogito.app.model.ReviewQuality
 import com.cogito.app.model.SourceType
 import com.cogito.app.srs.Sm2Scheduler
+import com.cogito.app.util.ChapterSplitter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -95,19 +96,16 @@ class DeckRepository(
         cardData: List<MicroCardData>
     ) {
         val now = System.currentTimeMillis()
-        // Stagger chapters across days: Chapter 1 is ready immediately (Day 0)
-        // Chapter 2 unlocks Day 1, Chapter 3 Day 2, etc. (Can always study ahead)
-        val dayOffset = (chapterIndex - 1).coerceAtLeast(0)
-        val initialDueDate = now + (dayOffset * 24L * 60 * 60 * 1000L)
+        val cleanedTitle = ChapterSplitter.cleanChapterTitle(chapterTitle)
 
         val cards = cardData.map { item ->
             Card(
                 deckId = deckId,
                 insight = item.insight,
-                chapterTitle = chapterTitle,
+                chapterTitle = cleanedTitle,
                 front = item.front,
                 back = item.back,
-                dueDate = initialDueDate
+                dueDate = now
             )
         }
         cardDao.insertCards(cards)
