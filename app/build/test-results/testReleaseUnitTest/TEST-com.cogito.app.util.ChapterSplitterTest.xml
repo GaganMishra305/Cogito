@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.cogito.app.util.ChapterSplitterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-09-06T06:39:16" hostname="dark-horse" time="0.04">
-  <properties/>
-  <testcase name="test strip Gutenberg header and footer" classname="com.cogito.app.util.ChapterSplitterTest" time="0.001"/>
-  <testcase name="test chapter regex splitting" classname="com.cogito.app.util.ChapterSplitterTest" time="0.002"/>
-  <testcase name="test fallback chunking when no chapter markers present" classname="com.cogito.app.util.ChapterSplitterTest" time="0.037"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
