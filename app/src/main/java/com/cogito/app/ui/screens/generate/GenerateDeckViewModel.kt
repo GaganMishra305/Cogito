@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.cogito.app.api.gemini.GeminiClient
 import com.cogito.app.api.gemini.GeminiResult
 import com.cogito.app.api.gemini.MicroCardData
-import com.cogito.app.api.gutenberg.GutendexApiService
+import com.cogito.app.api.gutenberg.CuratedGutenbergCatalog
+import com.cogito.app.api.gutenberg.GutenbergAuthor
 import com.cogito.app.api.gutenberg.GutenbergBookDownloader
 import com.cogito.app.api.gutenberg.GutenbergBookItem
+import com.cogito.app.api.gutenberg.GutenbergSearchService
 import com.cogito.app.data.DeckRepository
 import com.cogito.app.model.SourceType
 import com.cogito.app.util.BookChapter
@@ -26,8 +28,25 @@ data class BookRecommendation(
     val author: String,
     val category: String,
     val description: String,
-    val searchKeyword: String
-)
+    val searchKeyword: String,
+    val gutenbergId: Int? = null
+) {
+    fun toGutenbergBookItem(): GutenbergBookItem? {
+        val id = gutenbergId ?: return null
+        return GutenbergBookItem(
+            id = id,
+            title = title,
+            authors = listOf(GutenbergAuthor(name = author)),
+            languages = listOf("en"),
+            downloadCount = 50000,
+            formats = mapOf(
+                "text/plain; charset=utf-8" to "https://www.gutenberg.org/cache/epub/$id/pg$id.txt",
+                "text/plain" to "https://www.gutenberg.org/ebooks/$id.txt.utf-8",
+                "image/jpeg" to "https://www.gutenberg.org/cache/epub/$id/pg$id.cover.medium.jpg"
+            )
+        )
+    }
+}
 
 sealed class GenerationStep {
     data object Idle : GenerationStep()
@@ -52,6 +71,7 @@ data class GenerateDeckUiState(
     val selectedTab: Int = 0,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
+    val searchError: String? = null,
     val searchResults: List<GutenbergBookItem> = emptyList(),
     val selectedBook: GutenbergBookItem? = null,
     val bookChapters: List<BookChapter> = emptyList(),
@@ -63,64 +83,23 @@ data class GenerateDeckUiState(
     val step: GenerationStep = GenerationStep.Idle
 ) {
     companion object {
-        val defaultRecommendations = listOf(
+        val defaultRecommendations: List<BookRecommendation> = CuratedGutenbergCatalog.curatedBooks.map {
             BookRecommendation(
-                title = "Meditations",
-                author = "Marcus Aurelius",
-                category = "Stoicism",
-                description = "Personal journal of the Roman Emperor on resilience, duty, and peace.",
-                searchKeyword = "Meditations Marcus Aurelius"
-            ),
-            BookRecommendation(
-                title = "The Republic",
-                author = "Plato",
-                category = "Philosophy",
-                description = "Foundational dialogue on justice, the philosopher-king, and the cave.",
-                searchKeyword = "The Republic Plato"
-            ),
-            BookRecommendation(
-                title = "The Art of War",
-                author = "Sun Tzu",
-                category = "Strategy",
-                description = "Timeless ancient treatise on conflict resolution, deception, and victory.",
-                searchKeyword = "Art of War Sun Tzu"
-            ),
-            BookRecommendation(
-                title = "Pride and Prejudice",
-                author = "Jane Austen",
-                category = "Classics",
-                description = "Masterpiece of social satire, romance, and self-delusion.",
-                searchKeyword = "Pride and Prejudice"
-            ),
-            BookRecommendation(
-                title = "Frankenstein",
-                author = "Mary Shelley",
-                category = "Literature",
-                description = "The gothic origin of science fiction: ambition, monsters, and responsibility.",
-                searchKeyword = "Frankenstein Mary Shelley"
-            ),
-            BookRecommendation(
-                title = "The Prince",
-                author = "Niccolò Machiavelli",
-                category = "Strategy",
-                description = "Realistic treatise on political power, statecraft, and survival.",
-                searchKeyword = "The Prince Machiavelli"
-            ),
-            BookRecommendation(
-                title = "Beyond Good and Evil",
-                author = "Friedrich Nietzsche",
-                category = "Philosophy",
-                description = "Provocative critique of traditional morality and modern philosophy.",
-                searchKeyword = "Beyond Good and Evil Nietzsche"
+                title = it.title,
+                author = it.author,
+                category = it.category,
+                description = it.description,
+                searchKeyword = "${it.title} ${it.author}",
+                gutenbergId = it.id
             )
-        )
+        }
     }
 }
 
 class GenerateDeckViewModel(
     private val repository: DeckRepository,
     private val geminiClient: GeminiClient,
-    private val gutendexService: GutendexApiService,
+    private val gutenbergSearchService: GutenbergSearchService,
     private val bookDownloader: GutenbergBookDownloader
 ) : ViewModel() {
 
@@ -139,30 +118,44 @@ class GenerateDeckViewModel(
 
     fun searchBooks(queryToUse: String? = null) {
         val query = (queryToUse ?: _uiState.value.searchQuery).trim()
-        if (query.isBlank()) return
+        if (query.isBlank()) {
+            _uiState.update { it.copy(searchResults = emptyList(), searchError = null, isSearching = false) }
+            return
+        }
 
         if (queryToUse != null) {
             _uiState.update { it.copy(searchQuery = queryToUse) }
         }
 
+        // Instant matching from curated catalog (0ms latency, 100% offline resilient)
+        val instantMatches = CuratedGutenbergCatalog.search(query)
+        _uiState.update {
+            it.copy(
+                isSearching = true,
+                searchError = null,
+                searchResults = instantMatches
+            )
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isSearching = true, step = GenerationStep.SearchingBooks(query)) }
             try {
-                val response = gutendexService.searchBooks(query)
-                if (response.isSuccessful) {
-                    val books = response.body()?.results ?: emptyList()
+                val result = gutenbergSearchService.search(query)
+                if (result.isSuccess) {
+                    val books = result.getOrThrow()
                     _uiState.update {
                         it.copy(
                             isSearching = false,
                             searchResults = books,
-                            step = GenerationStep.Idle
+                            searchError = if (books.isEmpty()) "No books found for \"$query\"." else null
                         )
                     }
                 } else {
                     _uiState.update {
                         it.copy(
                             isSearching = false,
-                            step = GenerationStep.Error("Failed to search books: HTTP ${response.code()}", canRetry = true)
+                            searchError = if (it.searchResults.isEmpty()) {
+                                "Project Gutenberg lookup timed out. You can climb any curated classic below or retry."
+                            } else null
                         )
                     }
                 }
@@ -170,10 +163,23 @@ class GenerateDeckViewModel(
                 _uiState.update {
                     it.copy(
                         isSearching = false,
-                        step = GenerationStep.Error(e.localizedMessage ?: "Network error during search", canRetry = true)
+                        searchError = if (it.searchResults.isEmpty()) {
+                            e.localizedMessage ?: "Network error during search."
+                        } else null
                     )
                 }
             }
+        }
+    }
+
+    fun clearSearch() {
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                searchResults = emptyList(),
+                searchError = null,
+                isSearching = false
+            )
         }
     }
 
@@ -181,20 +187,25 @@ class GenerateDeckViewModel(
         _uiState.update { it.copy(selectedBook = book) }
     }
 
+    fun startCuratedBook(book: GutenbergBookItem) {
+        selectBook(book)
+        startBookGeneration(book)
+    }
+
     fun startBookGeneration(book: GutenbergBookItem, cardsPerChapter: Int = 6) {
         activeGenerationJob?.cancel()
         activeGenerationJob = viewModelScope.launch {
             val textUrl = book.getPlainTextUrl()
-            if (textUrl.isNullOrBlank()) {
+            if (textUrl.isBlank()) {
                 _uiState.update {
                     it.copy(step = GenerationStep.Error("Plain text format not available for this book."))
                 }
                 return@launch
             }
 
-            // Step 1: Download book text
+            // Step 1: Download book text with fallback mirrors
             _uiState.update { it.copy(step = GenerationStep.FetchingBook(book.title)) }
-            val downloadResult = bookDownloader.downloadBookText(textUrl)
+            val downloadResult = bookDownloader.downloadBookText(textUrl, book.id)
             if (downloadResult.isFailure) {
                 _uiState.update {
                     it.copy(step = GenerationStep.Error("Failed to download book text: ${downloadResult.exceptionOrNull()?.message}"))
@@ -420,12 +431,12 @@ class GenerateDeckViewModel(
     class Factory(
         private val repository: DeckRepository,
         private val geminiClient: GeminiClient,
-        private val gutendexService: GutendexApiService,
+        private val gutenbergSearchService: GutenbergSearchService,
         private val bookDownloader: GutenbergBookDownloader
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GenerateDeckViewModel(repository, geminiClient, gutendexService, bookDownloader) as T
+            return GenerateDeckViewModel(repository, geminiClient, gutenbergSearchService, bookDownloader) as T
         }
     }
 }

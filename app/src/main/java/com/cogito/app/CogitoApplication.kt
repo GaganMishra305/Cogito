@@ -5,6 +5,7 @@ import com.cogito.app.api.ApiKeyManager
 import com.cogito.app.api.gemini.GeminiClient
 import com.cogito.app.api.gutenberg.GutendexApiService
 import com.cogito.app.api.gutenberg.GutenbergBookDownloader
+import com.cogito.app.api.gutenberg.GutenbergSearchService
 import com.cogito.app.data.AppDatabase
 import com.cogito.app.data.DeckRepository
 
@@ -25,6 +26,9 @@ class CogitoApplication : Application() {
     lateinit var gutendexService: GutendexApiService
         private set
 
+    lateinit var gutenbergSearchService: GutenbergSearchService
+        private set
+
     lateinit var bookDownloader: GutenbergBookDownloader
         private set
 
@@ -37,6 +41,7 @@ class CogitoApplication : Application() {
         apiKeyManager = ApiKeyManager(this)
         geminiClient = GeminiClient(apiKeyManager)
         gutendexService = GutendexApiService.create()
+        gutenbergSearchService = GutenbergSearchService(gutendexService)
         bookDownloader = GutenbergBookDownloader()
     }
 

@@ -50,7 +50,7 @@ fun NavGraph(
                 factory = GenerateDeckViewModel.Factory(
                     app.repository,
                     app.geminiClient,
-                    app.gutendexService,
+                    app.gutenbergSearchService,
                     app.bookDownloader
                 )
             )
